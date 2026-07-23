@@ -1,0 +1,23 @@
+# Local test harness. Brings up Prometheus + Grafana pointed at an exporter
+# running on your host, so you can see real graphs without touching a server.
+#
+#   1. go run ./cmd/wpfleet-exporter -wp.base ./testdata/fleet
+#   2. docker compose -f deploy/docker-compose.yml up
+#   3. Prometheus  http://localhost:9090
+#      Grafana     http://localhost:3000  (admin/admin)
+services:
+  prometheus:
+    image: prom/prometheus:latest
+    ports: ["9090:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:latest
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"

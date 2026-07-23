@@ -1,0 +1,70 @@
+# These rules are the reason the exporter exists. Metrics you never alert on
+# are just decoration.
+groups:
+  - name: wpfleet
+    rules:
+      # The highest-signal rule in the file. A PHP file under uploads is not a
+      # warning, it is a compromise. No threshold, no "for" delay beyond
+      # confirming it is not a scrape blip.
+      - alert: WordPressPHPInUploads
+        expr: wpfleet_site_uploads_php_files > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Executable PHP found in uploads on {{ $labels.site }}"
+          description: "{{ $value }} PHP file(s) under wp-content/uploads. This is almost always a backdoor."
+
+      # mu-plugins auto-load and are invisible in the admin UI, so a change
+      # here deserves a look even though a nonzero count can be legitimate.
+      - alert: WordPressMuPluginsChanged
+        expr: changes(wpfleet_site_mu_plugins[1h]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "mu-plugins count changed on {{ $labels.site }}"
+
+      - alert: WordPressSiteUnreadable
+        expr: wpfleet_site_readable == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Cannot read WordPress install at {{ $labels.site }}"
+
+      # If the fleet walk starts approaching the refresh interval, the host has
+      # outgrown the current collection strategy.
+      - alert: WpfleetCollectionSlow
+        expr: wpfleet_collection_duration_seconds > 60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fleet collection taking {{ $value }}s on {{ $labels.instance }}"
+
+      # Autoloaded options are read on EVERY request. Under 100KB is healthy.
+      # Past 1MB you are paying for it on every uncached page load.
+      - alert: WordPressAutoloadBloat
+        expr: wpfleet_site_autoload_bytes > 1048576
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.site }} autoloads {{ humanize1024 $value }}B on every request"
+          description: "Check the largest autoloaded option first, it is usually one plugin."
+
+      # A sudden jump usually means a plugin started writing blobs to options.
+      - alert: WordPressAutoloadGrowingFast
+        expr: increase(wpfleet_site_autoload_bytes[24h]) > 524288
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.site }} autoload grew sharply in 24h"
+
+      - alert: WpfleetExporterDown
+        expr: up{job="wpfleet"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "wpfleet-exporter unreachable on {{ $labels.instance }}"

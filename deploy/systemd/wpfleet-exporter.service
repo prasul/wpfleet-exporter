@@ -1,0 +1,40 @@
+# The exporter is a long-running daemon, not a cron job. systemd keeps it alive
+# and Prometheus scrapes it on its own schedule.
+#
+#   sudo cp wpfleet-exporter /usr/local/bin/
+#   sudo cp wpfleet-exporter.service /etc/systemd/system/
+#   sudo systemctl enable --now wpfleet-exporter
+[Unit]
+Description=WordPress fleet exporter for Prometheus
+After=network.target
+
+[Service]
+Type=simple
+# Reading wp-config.php needs an account that can see it. Prefer adding a
+# dedicated user to the relevant group over running this as root.
+User=wpfleet
+Group=wpfleet
+
+ExecStart=/usr/local/bin/wpfleet-exporter \
+  -web.listen-address 127.0.0.1:9684 \
+  -wp.base /home/nginx/domains \
+  -wp.docroot-glob public_html \
+  -wp.refresh-interval 5m \
+  -wp.enable-db
+
+Restart=always
+RestartSec=10
+
+# This process only ever reads. Lock it down accordingly.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
